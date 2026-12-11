@@ -34,7 +34,7 @@ export interface Expense {
   note: string;
 }
 export interface Day {
-  sources?: { id: string; name: string; text: string }[];
+  sources?: { id: string; name: string; text: string; images?: { dataUrl: string; alt: string }[] }[];
   mood: number | null;
   weather: string;
   moodNote: string;

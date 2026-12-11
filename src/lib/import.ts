@@ -35,6 +35,18 @@ function bool(value: unknown): boolean {
   if (typeof value !== 'boolean') throw new Error('布尔字段格式不正确');
   return value;
 }
+function sourceImage(value: unknown): { dataUrl: string; alt: string } {
+  const row = object(value), dataUrl = text(row.dataUrl, '原文照片', 1_500_000, true);
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+  if (!match || match[2].length % 4) throw new Error('照片仅支持内嵌的 PNG、JPEG 或 WebP 图片');
+  let bytes: string;
+  try { bytes = atob(match[2]); } catch { throw new Error('照片编码不正确'); }
+  const valid = match[1] === 'png' ? bytes.startsWith('\x89PNG\r\n\x1a\n')
+    : match[1] === 'jpeg' ? bytes.startsWith('\xff\xd8\xff')
+    : bytes.startsWith('RIFF') && bytes.slice(8, 12) === 'WEBP';
+  if (!valid) throw new Error('照片内容与图片格式不符');
+  return { dataUrl, alt: text(row.alt, '照片说明', 500, true) };
+}
 export function parseDiaryImport(raw: string): DiaryImport {
   if (raw.length > 5_000_000) throw new Error('文件超过 5 MB，请按月拆分导入');
   let value: Row;
@@ -52,7 +64,11 @@ export function parseDiaryImport(raw: string): DiaryImport {
     day.mood = row.mood as number | null;
     day.weather = text(row.weather, '天气', 40);
     day.moodNote = text(row.moodNote, '心情记录', 500);
-    day.sources = list(row.sources ?? [], 30).map(item => { const r = object(item); return { id: unique(r.id), name: text(r.name, '原文来源', 200, true), text: text(r.text, '日记原文', 200000, true) }; });
+    day.sources = list(row.sources ?? [], 30).map(item => {
+      const r = object(item);
+      return { id: unique(r.id), name: text(r.name, '原文来源', 200, true), text: text(r.text, '日记原文', 200000, true),
+        ...(r.images !== undefined ? { images: list(r.images, 10).map(sourceImage) } : {}) };
+    });
     day.actual = list(row.actual).map(item => { const r = object(item); return { id: unique(r.id), title: text(r.title, '实际记录名称', 120, true), note: text(r.note, '实际记录内容', 4000), time: time(r.time), ...(r.planId ? { planId: id(r.planId) } : {}) }; });
     day.meals = list(row.meals).map(item => { const r = object(item); return { id: unique(r.id), kind: text(r.kind, '餐次', 20, true), text: text(r.text, '饮食', 500, true) }; });
     day.expenses = list(row.expenses).map(item => { const r = object(item); if (!Number.isSafeInteger(r.cents) || Number(r.cents) <= 0 || Number(r.cents) > 999999999) throw new Error('开销必须为大于零的整数分'); return { id: unique(r.id), cents: Number(r.cents), category: text(r.category, '开销分类', 40, true), note: text(r.note, '开销备注', 500) }; });

@@ -985,7 +985,19 @@ export default function Journal() {
                       }
                     />
                   </section>
-                  {!!day.sources?.length && <section className="card source-journal"><div className="section-title"><h2><BookOpen size={19}/>日记原文</h2><span className="soft-label">完整保留</span></div>{day.sources.map(source => <details key={source.id} open><summary>{source.name}</summary><div className="source-text">{source.text}</div></details>)}</section>}
+                  {!!day.sources?.length && <section className="card source-journal">
+                    <div className="section-title"><h2><BookOpen size={19}/>日记原文</h2><span className="soft-label">完整保留</span></div>
+                    {day.sources.map(source => <details key={source.id} open>
+                      <summary>{source.name}</summary>
+                      <div className="source-text">{source.text}</div>
+                      {!!source.images?.length && <div className="source-photos" aria-label="原文照片">
+                        {source.images.map((photo, index) => <figure key={index}>
+                          <img src={photo.dataUrl} alt={photo.alt} loading="lazy" decoding="async"/>
+                          <figcaption>{photo.alt}</figcaption>
+                        </figure>)}
+                      </div>}
+                    </details>)}
+                  </section>}
                   <div className="two-column">
                     <section className="card daily-plans">
                       <div className="section-title">

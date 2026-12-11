@@ -33,3 +33,29 @@ test('original-only days count as a diary and future diary dates are rejected', 
   const batch=parseDiaryImport(JSON.stringify({...fixture(),days:{'2099-01-01':fixture().days['2020-01-01']}}));
   assert.throws(()=>mergeDiaryImport(emptyStore(),batch));
 });
+
+const tinyPNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=';
+test('keeps embedded photos through merge, export and repeated import', () => {
+  const source = fixture();
+  Object.assign(source.days['2020-01-01'].sources[0], {images:[{dataUrl:tinyPNG,alt:'虚构测试图片'}]});
+  const incoming = parseDiaryImport(JSON.stringify(source));
+  const current = emptyStore();
+  current.days['2020-01-02'] = {...emptyDay(),mood:2};
+  const first = mergeDiaryImport(current,incoming).next;
+  const exported = JSON.parse(JSON.stringify(first));
+  assert.equal(exported.days['2020-01-01'].sources[0].images[0].dataUrl,tinyPNG);
+  assert.deepEqual(first.days['2020-01-02'],current.days['2020-01-02']);
+  assert.deepEqual(mergeDiaryImport(first,incoming).next,first);
+  first.days['2020-01-01'].sources![0].images = [];
+  assert.deepEqual(mergeDiaryImport(first,incoming).next,first);
+});
+test('rejects remote images, active content, invalid file signatures and excessive images', () => {
+  for (const dataUrl of ['https://example.com/private.png','data:image/svg+xml;base64,PHN2Zy8+','data:image/png;base64,SGVsbG8=','data:image/png;base64,AA=','data:image/jpeg;base64,'+'A'.repeat(1_500_000)]) {
+    const source = fixture();
+    Object.assign(source.days['2020-01-01'].sources[0],{images:[{dataUrl,alt:'测试'}]});
+    assert.throws(() => parseDiaryImport(JSON.stringify(source)));
+  }
+  const source = fixture();
+  Object.assign(source.days['2020-01-01'].sources[0],{images:Array.from({length:11},()=>({dataUrl:tinyPNG,alt:'测试'}))});
+  assert.throws(() => parseDiaryImport(JSON.stringify(source)));
+});
