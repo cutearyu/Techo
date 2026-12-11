@@ -34,6 +34,7 @@ export interface Expense {
   note: string;
 }
 export interface Day {
+  sources?: { id: string; name: string; text: string; images?: { dataUrl: string; alt: string }[] }[];
   mood: number | null;
   weather: string;
   moodNote: string;
@@ -78,6 +79,7 @@ export interface Reminder {
   kind: "plan" | "date" | "check" | "journal";
 }
 export interface Store {
+  imports?: string[];
   version: 1;
   revision: number;
   timezone: string;
@@ -107,6 +109,7 @@ export function emptyDay(): Day {
 }
 export function hasDayContent(day: Day): boolean {
   return Boolean(
+    day.sources?.length ||
     day.mood !== null ||
       day.weather ||
       day.moodNote.trim() ||
