@@ -9,3 +9,5 @@ coverage/
 .DS_Store
 *.log
 .openai/
+*.techo-import.json
+private-data/

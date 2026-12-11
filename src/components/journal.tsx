@@ -56,6 +56,9 @@ import {
   expenseCSV,
 } from "@/lib/domain";
 import type { Store, Day, Plan, ImportantDate } from "@/lib/domain";
+import DiaryImporter from './diary-import';
+import { mergeDiaryImport } from '@/lib/import';
+import type { DiaryImport } from '@/lib/import';
 
 type View = "today" | "calendar" | "week" | "settings";
 type Modal = "plan" | "actual" | "meal" | "expense" | "date" | "theme" | null;
@@ -79,8 +82,8 @@ function download(name: string, text: string, type: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function readStored(): Store | null {
-  const raw = localStorage.getItem(STORAGE);
+function readStored(key = STORAGE): Store | null {
+  const raw = localStorage.getItem(key);
   if (!raw) return null;
   const parsed = JSON.parse(raw) as Store;
   if (
@@ -103,6 +106,7 @@ function readStored(): Store | null {
 export default function Journal() {
   const [data, setData] = useState<Store>(emptyStore());
   const [ready, setReady] = useState(false);
+  const [hasImportBackup, setHasImportBackup] = useState(false);
   const [today, setToday] = useState("2026-12-09");
   const [date, setDate] = useState("2026-12-09");
   const [month, setMonth] = useState("2026-12");
@@ -137,6 +141,7 @@ export default function Journal() {
       const initial = loaded ?? seed(initialClock.date);
       setData(initial);
       baseline.current = initial.revision;
+      setHasImportBackup(Boolean(localStorage.getItem(STORAGE + '.before-import')));
       setToday(initialClock.date);
       setDate(initialClock.date);
       setMonth(initialClock.date.slice(0, 7));
@@ -339,6 +344,34 @@ export default function Journal() {
       ),
       "application/json",
     );
+  }
+  function importDiary(incoming: DiaryImport): string {
+    if (dirty) throw new Error('请先保存当前更改，再导入日记');
+    const latest = readStored();
+    if (latest && latest.revision !== baseline.current) throw new Error('另一个页面已更新记录，请刷新后再导入');
+    const { next, report } = mergeDiaryImport(data, incoming);
+    if (data.imports?.includes(incoming.source.id)) return '这份日记已经导入，没有重复添加。';
+    // Write the recovery copy first. Quota/write failures never report success.
+    localStorage.setItem(STORAGE + '.before-import', JSON.stringify(data));
+    next.revision = baseline.current + 1;
+    localStorage.setItem(STORAGE, JSON.stringify(next));
+    baseline.current = next.revision; setData(next); setHasImportBackup(true);
+    setSavedAt(localClock(next.timezone).time); setDirty(false); setError('');
+    setDate(report.firstDate); setMonth(report.firstDate.slice(0, 7));
+    return `已导入并保存 ${report.days} 天日记，新增 ${report.added} 条记录。${report.preserved ? `保留 ${report.preserved} 项已有字段。` : ''}可前往情绪日历查看。`;
+  }
+  function restoreImport() {
+    if (dirty) { setNotice('请先保存当前更改'); return; }
+    setConfirmation({ message: '恢复到上一次导入前的本地数据？导入后新增的修改会被撤回；请先导出需要保留的内容。', action: () => {
+      try {
+        const backup = readStored(STORAGE + '.before-import'), latest = readStored();
+        if (!backup) throw new Error('没有找到导入前备份');
+        if (latest && latest.revision !== baseline.current) throw new Error('另一个页面已更新，请刷新后重试');
+        const restored = { ...backup, revision: baseline.current + 1 };
+        localStorage.setItem(STORAGE, JSON.stringify(restored)); baseline.current = restored.revision;
+        setData(restored); setDirty(false); setNotice('已恢复导入前的数据');
+      } catch (e) { setError((e as Error).message); }
+    }});
   }
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -591,7 +624,7 @@ export default function Journal() {
         <div className="prototype-bar">
           <span>
             <span className="sample-dot" />
-            交互原型 · 示例数据仅保存在当前浏览器
+              交互原型 · 数据仅保存在当前浏览器
           </span>
           <label>
             状态预览
@@ -952,6 +985,7 @@ export default function Journal() {
                       }
                     />
                   </section>
+                  {!!day.sources?.length && <section className="card source-journal"><div className="section-title"><h2><BookOpen size={19}/>日记原文</h2><span className="soft-label">完整保留</span></div>{day.sources.map(source => <details key={source.id} open><summary>{source.name}</summary><div className="source-text">{source.text}</div></details>)}</section>}
                   <div className="two-column">
                     <section className="card daily-plans">
                       <div className="section-title">
@@ -1704,6 +1738,7 @@ export default function Journal() {
 
               {view === "settings" && (
                 <div className="settings-grid">
+                  <div className="import-section"><DiaryImporter onImport={importDiary}/>{hasImportBackup && <button className="text-button" onClick={restoreImport}>恢复上次导入前的数据</button>}</div>
                   <section className="card">
                     <div className="section-title">
                       <h2>

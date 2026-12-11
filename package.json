@@ -7,7 +7,7 @@
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
     "check": "next typegen && tsc --noEmit",
-    "test": "node --experimental-strip-types --test test/domain.test.ts",
+    "test": "node --experimental-strip-types --test test/domain.test.ts test/import.test.ts",
     "verify": "npm run check && npm test && npm run build"
   },
   "dependencies": {
